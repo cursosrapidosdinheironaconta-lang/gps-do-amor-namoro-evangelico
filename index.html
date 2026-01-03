@@ -1,0 +1,560 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>GPS do Amor - Conexão Divina</title>
+    
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-database.js"></script>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.1.1/crypto-js.min.js"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+
+    <style>
+        :root { 
+            --primary: #FF5A5F; /* Cor estilo Tinder/Amor */
+            --secondary: #6A1B9A; /* Roxo Espiritual */
+            --bg: #F0F2F5;
+            --white: #ffffff;
+            --text: #333;
+            --gold: #FFD700;
+        }
+
+        * { box-sizing: border-box; outline: none; -webkit-tap-highlight-color: transparent; }
+        
+        body { 
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; 
+            margin: 0; background: var(--bg); color: var(--text); 
+            padding-bottom: 70px; /* Espaço para menu inferior */
+        }
+
+        /* --- UI COMPONENTS --- */
+        .aba { display: none; padding: 20px; max-width: 500px; margin: 0 auto; animation: slideUp 0.3s ease; }
+        .aba.ativa { display: block; }
+        
+        @keyframes slideUp { from { transform: translateY(20px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+
+        .card { 
+            background: var(--white); border-radius: 16px; padding: 20px; 
+            box-shadow: 0 4px 15px rgba(0,0,0,0.05); margin-bottom: 15px; 
+        }
+
+        h1, h2 { color: var(--secondary); text-align: center; margin-bottom: 20px; }
+
+        input, select, textarea { 
+            width: 100%; padding: 15px; border: 1px solid #ddd; border-radius: 12px; 
+            margin-bottom: 12px; font-size: 16px; transition: 0.3s; background: #f9f9f9;
+        }
+        input:focus { border-color: var(--primary); background: #fff; }
+
+        button { 
+            background: linear-gradient(135deg, var(--primary), #FF8E53); color: white; 
+            border: none; padding: 16px; width: 100%; border-radius: 30px; 
+            font-weight: 700; font-size: 16px; cursor: pointer; box-shadow: 0 4px 10px rgba(255, 90, 95, 0.3);
+        }
+        button:active { transform: scale(0.98); }
+        
+        .btn-outline { background: transparent; border: 2px solid var(--secondary); color: var(--secondary); box-shadow: none; }
+        .btn-gold { background: linear-gradient(135deg, #FFD700, #FFA500); color: #333; }
+
+        /* --- MAPA --- */
+        #mapa { height: 60vh; border-radius: 0 0 20px 20px; margin: -20px -20px 20px -20px; width: calc(100% + 40px); }
+
+        /* --- MENU INFERIOR --- */
+        .bottom-nav {
+            position: fixed; bottom: 0; left: 0; width: 100%; background: white;
+            display: flex; justify-content: space-around; padding: 12px 0;
+            box-shadow: 0 -2px 10px rgba(0,0,0,0.05); z-index: 1000;
+        }
+        .nav-item { color: #aaa; text-align: center; font-size: 12px; cursor: pointer; flex: 1; }
+        .nav-item i { font-size: 20px; display: block; margin-bottom: 4px; }
+        .nav-item.active { color: var(--primary); }
+        .nav-badge { position: absolute; top: 5px; right: 20%; background: red; width: 8px; height: 8px; border-radius: 50%; display: none; }
+
+        /* --- PERFIL & LISTA --- */
+        .user-list-item { display: flex; align-items: center; padding: 10px; border-bottom: 1px solid #eee; cursor: pointer; }
+        .avatar { width: 50px; height: 50px; border-radius: 50%; object-fit: cover; margin-right: 15px; border: 2px solid var(--primary); }
+        
+        /* --- CHAT --- */
+        #box-chat { height: calc(100vh - 180px); overflow-y: auto; padding: 10px; background: #e5ddd5; }
+        .msg { max-width: 75%; padding: 10px 15px; margin: 5px; border-radius: 15px; font-size: 14px; position: relative; }
+        .msg.eu { background: #dcf8c6; margin-left: auto; border-bottom-right-radius: 2px; }
+        .msg.outro { background: white; margin-right: auto; border-bottom-left-radius: 2px; }
+
+        /* --- NOTIFICAÇÃO (TOAST) --- */
+        #toast {
+            visibility: hidden; min-width: 250px; background-color: #333; color: #fff; text-align: center;
+            border-radius: 50px; padding: 16px; position: fixed; z-index: 2000; left: 50%; bottom: 80px;
+            transform: translateX(-50%); font-size: 14px;
+        }
+        #toast.show { visibility: visible; animation: fadein 0.5s, fadeout 0.5s 2.5s; }
+        @keyframes fadein { from {bottom: 0; opacity: 0;} to {bottom: 80px; opacity: 1;} }
+        @keyframes fadeout { from {bottom: 80px; opacity: 1;} to {bottom: 0; opacity: 0;} }
+    </style>
+</head>
+<body onload="app.init()">
+
+<div id="tela-login" class="aba ativa">
+    <div style="text-align: center; margin-top: 50px;">
+        <i class="fas fa-heart fa-3x" style="color: var(--primary);"></i>
+        <h1>GPS do Amor</h1>
+        <p>Encontros com propósito 💍</p>
+    </div>
+    <div class="card">
+        <input type="email" id="login-email" placeholder="Seu E-mail">
+        <input type="password" id="login-senha" placeholder="Sua Senha">
+        <button onclick="app.auth.login()">Entrar</button>
+        <button onclick="app.nav.ir('tela-cadastro')" class="btn-outline" style="margin-top:10px">Criar Conta</button>
+    </div>
+</div>
+
+<div id="tela-cadastro" class="aba">
+    <div class="card">
+        <h2>Criar Perfil</h2>
+        <input type="text" id="cad-nome" placeholder="Nome Completo">
+        <input type="email" id="cad-email" placeholder="E-mail">
+        <input type="password" id="cad-senha" placeholder="Senha">
+        <select id="cad-sexo">
+            <option value="">Sou...</option>
+            <option value="M">Homem de Deus</option>
+            <option value="F">Mulher de Deus</option>
+        </select>
+        <input type="date" id="cad-nasc">
+        <input type="text" id="cad-igreja" placeholder="Sua Denominação/Igreja">
+        
+        <label>Sua melhor foto (Rosto):</label>
+        <input type="file" accept="image/*" onchange="app.utils.comprimirImagem(this, 'fotoPerfil')">
+        
+        <label>Um versículo ou bio:</label>
+        <textarea id="cad-sobre" rows="3"></textarea>
+        
+        <div style="font-size: 12px; margin: 10px 0; color: #666;">
+            <input type="checkbox" id="termos"> Aceito os Termos de Uso Cristão.
+        </div>
+
+        <button onclick="app.auth.registrar()">Finalizar Cadastro</button>
+        <button onclick="app.nav.ir('tela-login')" class="btn-outline" style="margin-top:10px">Voltar</button>
+    </div>
+</div>
+
+<div id="tela-mapa" class="aba">
+    <div id="mapa"></div>
+    <div style="padding: 0 10px;">
+        <button onclick="app.match.buscarCompativel()" class="btn-gold"><i class="fas fa-search-location"></i> Buscar Par Ideal (Mesma Igreja)</button>
+        <h3 style="text-align: left; margin-top: 15px;">Irmãos Próximos</h3>
+        <div id="lista-proximos"></div>
+    </div>
+</div>
+
+<div id="tela-conversas" class="aba">
+    <h2>Minhas Conversas</h2>
+    <div id="lista-pedidos" style="margin-bottom: 20px;"></div>
+    <div id="lista-chats-ativos"></div>
+</div>
+
+<div id="tela-perfil" class="aba">
+    <div class="card" style="text-align: center;">
+        <img id="meu-avatar" class="avatar" style="width: 100px; height: 100px;">
+        <h2 id="meu-nome" style="margin: 10px 0;"></h2>
+        <p id="minha-igreja" style="color: #666;"></p>
+        <button onclick="app.nav.ir('tela-assinatura')" class="btn-gold">Seja Premium 💎</button>
+        <button onclick="app.auth.sair()" class="btn-outline" style="margin-top: 15px;">Sair do App</button>
+        <button onclick="app.auth.deletarConta()" style="background: #ff4444; margin-top: 10px; font-size: 12px; padding: 10px;">Excluir Conta</button>
+    </div>
+</div>
+
+<div id="tela-chat-privado" class="aba" style="padding: 0; height: 100vh; background: #e5ddd5; z-index: 2000; position: fixed; top: 0; width: 100%;">
+    <div style="background: var(--primary); padding: 15px; color: white; display: flex; align-items: center;">
+        <i class="fas fa-arrow-left" onclick="app.chat.fechar()" style="margin-right: 15px; cursor: pointer;"></i>
+        <span id="chat-header-nome" style="font-weight: bold;">Nome</span>
+    </div>
+    <div id="box-chat"></div>
+    <div style="position: fixed; bottom: 0; width: 100%; background: white; padding: 10px; display: flex; gap: 10px;">
+        <input type="text" id="msg-input" placeholder="Digite sua mensagem..." style="margin: 0; border-radius: 20px;">
+        <button onclick="app.chat.enviar()" style="width: 50px; border-radius: 50%; padding: 0;"><i class="fas fa-paper-plane"></i></button>
+    </div>
+</div>
+
+<div id="tela-assinatura" class="aba">
+    <button onclick="app.nav.voltarMenu()" class="btn-outline" style="width: auto; margin-bottom: 15px;">← Voltar</button>
+    <div class="card" style="border: 2px solid var(--gold); background: #fffdf5;">
+        <h2>Plano Abençoado 💎</h2>
+        <ul style="text-align: left; line-height: 1.6;">
+            <li>✅ Ver quem visitou seu perfil</li>
+            <li>✅ Conversas ilimitadas</li>
+            <li>✅ Destaque no mapa</li>
+        </ul>
+        <h1 style="color: var(--gold);">R$ 29,90</h1>
+        <button onclick="window.open('https://mpago.la/22uyUXE', '_blank')">Assinar Agora</button>
+    </div>
+</div>
+
+<div id="bottom-nav" class="bottom-nav" style="display: none;">
+    <div class="nav-item active" onclick="app.nav.menu('tela-mapa', this)">
+        <i class="fas fa-map-marked-alt"></i> Mapa
+    </div>
+    <div class="nav-item" onclick="app.nav.menu('tela-conversas', this)" style="position: relative;">
+        <i class="fas fa-comments"></i> Conversas
+        <div id="notificacao-badge" class="nav-badge"></div>
+    </div>
+    <div class="nav-item" onclick="app.nav.menu('tela-perfil', this)">
+        <i class="fas fa-user"></i> Perfil
+    </div>
+</div>
+
+<div id="toast">Notificação</div>
+
+<script>
+// --- CONFIGURAÇÃO (SUBSTITUA PELAS SUAS CHAVES REAIS) ---
+const firebaseConfig = {
+  apiKey: "AIzaSyBp3QOscJrVvxPuH61BTLQUPmez7JtVWL4", 
+  authDomain: "namoro-crista-387ef.firebaseapp.com",
+  databaseURL: "https://namoro-crista-387ef-default-rtdb.firebaseio.com",
+  projectId: "namoro-crista-387ef",
+  storageBucket: "namoro-crista-387ef.firebasestorage.app",
+  messagingSenderId: "71223233720",
+  appId: "1:712232363720:web:b873fcbbb8a9c22e33a7fd"
+};
+
+// Inicialização
+if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
+const db = firebase.database();
+
+// --- OBJETO PRINCIPAL DO APP ---
+const app = {
+    dadosUser: null,
+    meuId: null,
+    mapaObj: null,
+    markers: null,
+    usuariosCache: [],
+    fotoTemp: "",
+
+    init: () => {
+        app.auth.verificarSessao();
+        app.utils.travarIdade();
+    },
+
+    // --- AUTENTICAÇÃO E CADASTRO ---
+    auth: {
+        registrar: () => {
+            const nome = document.getElementById('cad-nome').value;
+            const email = document.getElementById('cad-email').value;
+            const senha = document.getElementById('cad-senha').value;
+            const nasc = document.getElementById('cad-nasc').value;
+            const aceito = document.getElementById('termos').checked;
+            
+            if (!aceito) return app.utils.toast("Aceite os termos para continuar.");
+            if (!nome || !email || !senha || !nasc) return app.utils.toast("Preencha todos os campos.");
+            if (app.utils.calcularIdade(nasc) < 18) return app.utils.toast("Apenas para maiores de 18 anos.");
+            if (!app.fotoTemp) return app.utils.toast("Adicione uma foto de perfil.");
+
+            app.utils.toast("Criando conta...");
+
+            navigator.geolocation.getCurrentPosition(pos => {
+                const senhaHash = CryptoJS.SHA256(senha).toString();
+                const newUser = {
+                    nome, email, senha: senhaHash, nascimento: nasc,
+                    sexo: document.getElementById('cad-sexo').value,
+                    igreja: document.getElementById('cad-igreja').value,
+                    sobre: document.getElementById('cad-sobre').value,
+                    foto: app.fotoTemp,
+                    lat: pos.coords.latitude,
+                    lng: pos.coords.longitude,
+                    premium: false
+                };
+
+                db.ref('usuarios').push(newUser).then(() => {
+                    app.utils.toast("Conta criada! Faça login.");
+                    app.nav.ir('tela-login');
+                });
+            }, () => app.utils.toast("Precisamos do GPS ativo!"));
+        },
+
+        login: () => {
+            const email = document.getElementById('login-email').value;
+            const senha = document.getElementById('login-senha').value;
+            const hash = CryptoJS.SHA256(senha).toString();
+
+            db.ref('usuarios').orderByChild('email').equalTo(email).once('value', s => {
+                let logado = false;
+                s.forEach(u => {
+                    if (u.val().senha === hash) {
+                        logado = true;
+                        localStorage.setItem('uid', u.key);
+                        localStorage.setItem('user_data', JSON.stringify(u.val()));
+                        app.auth.verificarSessao();
+                    }
+                });
+                if (!logado) app.utils.toast("E-mail ou senha incorretos.");
+            });
+        },
+
+        verificarSessao: () => {
+            app.meuId = localStorage.getItem('uid');
+            const data = localStorage.getItem('user_data');
+            
+            if (app.meuId && data) {
+                app.dadosUser = JSON.parse(data);
+                document.getElementById('bottom-nav').style.display = 'flex';
+                app.nav.ir('tela-mapa');
+                
+                // Configura perfil
+                document.getElementById('meu-nome').innerText = app.dadosUser.nome;
+                document.getElementById('minha-igreja').innerText = app.dadosUser.igreja;
+                document.getElementById('meu-avatar').src = app.dadosUser.foto;
+
+                setTimeout(() => {
+                    app.mapa.carregar();
+                    app.chat.monitorar();
+                }, 500);
+            } else {
+                app.nav.ir('tela-login');
+            }
+        },
+
+        sair: () => {
+            localStorage.clear();
+            location.reload();
+        },
+        
+        deletarConta: () => {
+            if(confirm("Tem certeza? Isso apaga tudo.")) {
+                db.ref('usuarios/' + app.meuId).remove();
+                app.auth.sair();
+            }
+        }
+    },
+
+    // --- MAPA E GEOLOCALIZAÇÃO ---
+    mapa: {
+        carregar: () => {
+            if (app.mapaObj) return;
+            
+            app.mapaObj = L.map('mapa').setView([app.dadosUser.lat, app.dadosUser.lng], 14);
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(app.mapaObj);
+            
+            // Ícone Personalizado
+            const myIcon = L.icon({
+                iconUrl: 'https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-2x-red.png',
+                iconSize: [25, 41], iconAnchor: [12, 41]
+            });
+            
+            L.marker([app.dadosUser.lat, app.dadosUser.lng], {icon: myIcon}).addTo(app.mapaObj).bindPopup("Você");
+            app.mapa.buscarPessoas();
+        },
+
+        buscarPessoas: () => {
+            db.ref('usuarios').on('value', s => {
+                app.usuariosCache = [];
+                const lista = document.getElementById('lista-proximos');
+                lista.innerHTML = "";
+                
+                // Limpa marcadores antigos se tiver (simulação)
+                // Em produção usaríamos LayerGroup.clearLayers()
+                
+                s.forEach(u => {
+                    const p = u.val();
+                    if (u.key !== app.meuId && p.sexo !== app.dadosUser.sexo) {
+                        app.usuariosCache.push({id: u.key, ...p});
+                        
+                        // Add Marcador
+                        L.marker([p.lat, p.lng]).addTo(app.mapaObj)
+                            .bindPopup(`<b>${p.nome}</b><br>${p.igreja}<br><button onclick="app.chat.solicitar('${u.key}', '${p.nome}')">Conversar</button>`);
+                        
+                        // Add na lista
+                        lista.innerHTML += `
+                        <div class="user-list-item" onclick="app.mapa.focar('${p.lat}', '${p.lng}')">
+                            <img src="${p.foto}" class="avatar">
+                            <div>
+                                <strong>${p.nome}</strong> (${app.utils.calcDistancia(app.dadosUser.lat, app.dadosUser.lng, p.lat, p.lng)} km)<br>
+                                <small style="color:#666">${p.igreja}</small>
+                            </div>
+                            <button class="btn-outline" style="width:auto; padding:5px 15px; margin-left:auto" onclick="app.chat.solicitar('${u.key}', '${p.nome}')"><i class="fas fa-comment"></i></button>
+                        </div>`;
+                    }
+                });
+            });
+        },
+        
+        focar: (lat, lng) => {
+            app.mapaObj.setView([lat, lng], 16);
+            window.scrollTo(0,0);
+        }
+    },
+
+    // --- MATCH E LÓGICA ---
+    match: {
+        buscarCompativel: () => {
+            if(app.usuariosCache.length === 0) return app.utils.toast("Ninguém próximo ainda.");
+            
+            // Filtra alguém da mesma igreja
+            const compativeis = app.usuariosCache.filter(u => 
+                u.igreja.toLowerCase().includes(app.dadosUser.igreja.toLowerCase()) || 
+                app.dadosUser.igreja.toLowerCase().includes(u.igreja.toLowerCase())
+            );
+
+            if(compativeis.length > 0) {
+                const escolhido = compativeis[0]; // Pega o primeiro
+                app.mapa.focar(escolhido.lat, escolhido.lng);
+                app.utils.toast(`Encontramos ${escolhido.nome} da sua congregação!`);
+            } else {
+                app.utils.toast("Ninguém da sua denominação próximo, mas veja outros irmãos!");
+            }
+        }
+    },
+
+    // --- CHAT ---
+    chat: {
+        ativoID: null,
+        
+        solicitar: (idDestino, nomeDestino) => {
+            db.ref(`pedidos/${idDestino}/${app.meuId}`).set({
+                nome: app.dadosUser.nome,
+                foto: app.dadosUser.foto,
+                status: 'pendente'
+            }).then(() => app.utils.toast(`Convite enviado para ${nomeDestino}!`));
+        },
+
+        monitorar: () => {
+            // Pedidos recebidos
+            db.ref(`pedidos/${app.meuId}`).on('value', s => {
+                const div = document.getElementById('lista-pedidos');
+                div.innerHTML = "";
+                s.forEach(p => {
+                    if(p.val().status === 'pendente') {
+                        div.innerHTML += `
+                        <div class="card" style="background:#fffdf5; border:1px solid gold">
+                            <div style="display:flex; align-items:center">
+                                <img src="${p.val().foto}" class="avatar">
+                                <b>${p.val().nome}</b> quer conversar!
+                            </div>
+                            <div style="display:flex; gap:10px; margin-top:10px">
+                                <button onclick="app.chat.aceitar('${p.key}')">Aceitar</button>
+                                <button class="btn-outline" onclick="app.chat.recusar('${p.key}')">Orar</button>
+                            </div>
+                        </div>`;
+                        document.getElementById('notificacao-badge').style.display = 'block';
+                    } else if (p.val().status === 'aceito') {
+                        app.chat.renderizarItemChat(p.key, p.val().nome, p.val().foto);
+                    }
+                });
+            });
+            
+            // Meus pedidos aceitos por outros
+            // (Lógica simplificada: num app real, teríamos uma estrutura 'matches')
+        },
+
+        aceitar: (idOutro) => {
+            db.ref(`pedidos/${app.meuId}/${idOutro}`).update({status: 'aceito'});
+            db.ref(`pedidos/${idOutro}/${app.meuId}`).set({ // Cria o caminho reverso
+                nome: app.dadosUser.nome, foto: app.dadosUser.foto, status: 'aceito'
+            });
+            app.chat.abrir(idOutro, "Chat");
+        },
+
+        renderizarItemChat: (id, nome, foto) => {
+            const div = document.getElementById('lista-chats-ativos');
+            // Evita duplicatas simples
+            if(!div.innerHTML.includes(id)) {
+                div.innerHTML += `
+                <div class="user-list-item" onclick="app.chat.abrir('${id}', '${nome}')">
+                    <img src="${foto}" class="avatar">
+                    <strong>${nome}</strong>
+                    <i class="fas fa-chevron-right" style="margin-left:auto; color:#ccc"></i>
+                </div>`;
+            }
+        },
+
+        abrir: (idOutro, nome) => {
+            app.chat.ativoID = app.meuId < idOutro ? app.meuId + idOutro : idOutro + app.meuId;
+            document.getElementById('chat-header-nome').innerText = nome;
+            document.getElementById('tela-chat-privado').style.display = 'block';
+            
+            // Carrega msgs
+            db.ref(`mensagens/${app.chat.ativoID}`).limitToLast(20).on('child_added', m => {
+                const box = document.getElementById('box-chat');
+                const ehMinha = m.val().de === app.meuId;
+                box.innerHTML += `<div class="msg ${ehMinha ? 'eu' : 'outro'}">${m.val().txt}</div>`;
+                box.scrollTop = box.scrollHeight;
+            });
+        },
+
+        enviar: () => {
+            const txt = document.getElementById('msg-input').value;
+            if(!txt.trim()) return;
+            db.ref(`mensagens/${app.chat.ativoID}`).push({de: app.meuId, txt: txt});
+            document.getElementById('msg-input').value = "";
+        },
+
+        fechar: () => {
+            document.getElementById('tela-chat-privado').style.display = 'none';
+            db.ref(`mensagens/${app.chat.ativoID}`).off(); // Para de ouvir
+        }
+    },
+
+    // --- NAVEGAÇÃO E UTILITÁRIOS ---
+    nav: {
+        ir: (id) => {
+            document.querySelectorAll('.aba').forEach(a => a.classList.remove('ativa'));
+            document.getElementById(id).classList.add('ativa');
+            if(id === 'tela-mapa' && app.mapaObj) setTimeout(() => app.mapaObj.invalidateSize(), 300);
+        },
+        menu: (id, el) => {
+            app.nav.ir(id);
+            document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+            el.classList.add('active');
+            if(id === 'tela-conversas') document.getElementById('notificacao-badge').style.display = 'none';
+        },
+        voltarMenu: () => app.nav.menu('tela-mapa', document.querySelector('.nav-item'))
+    },
+
+    utils: {
+        toast: (msg) => {
+            const t = document.getElementById("toast");
+            t.className = "show"; t.innerText = msg;
+            setTimeout(() => t.className = t.className.replace("show", ""), 3000);
+        },
+        travarIdade: () => {
+            const d = new Date();
+            d.setFullYear(d.getFullYear() - 18);
+            document.getElementById('cad-nasc').max = d.toISOString().split('T')[0];
+        },
+        calcularIdade: (data) => {
+            return Math.floor((new Date() - new Date(data)) / 31557600000);
+        },
+        calcDistancia: (lat1, lon1, lat2, lon2) => {
+            const R = 6371; 
+            const dLat = (lat2-lat1) * (Math.PI/180);
+            const dLon = (lon2-lon1) * (Math.PI/180); 
+            const a = Math.sin(dLat/2) * Math.sin(dLat/2) + Math.cos(lat1*(Math.PI/180)) * Math.cos(lat2*(Math.PI/180)) * Math.sin(dLon/2) * Math.sin(dLon/2); 
+            const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a)); 
+            return (R * c).toFixed(1);
+        },
+        comprimirImagem: (input, destino) => {
+            const file = input.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.readAsDataURL(file);
+            reader.onload = (e) => {
+                const img = new Image();
+                img.src = e.target.result;
+                img.onload = () => {
+                    const canvas = document.createElement('canvas');
+                    const ctx = canvas.getContext('2d');
+                    // Redimensiona para max 300px (economiza MUITO espaço)
+                    const scale = 300 / Math.max(img.width, img.height);
+                    canvas.width = img.width * scale;
+                    canvas.height = img.height * scale;
+                    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+                    app.fotoTemp = canvas.toDataURL('image/jpeg', 0.7);
+                    app.utils.toast("Foto processada!");
+                }
+            }
+        }
+    }
+};
+</script>
+</body>
+</html>
